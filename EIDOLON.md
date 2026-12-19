@@ -62,7 +62,7 @@ Channel 用不到的重库**（openai SDK、PyAV，以及 Linux forkserver 里 L
 - **实测**：71.6–74 → 67.0–67.4 MB，模块 1261 → 957，导入 → 0.29 s；LiveKit 单元测试前后同为 2006 passed，失败名单逐条相同。
 - **代价**：`traces.py` 是官方改得最勤的文件（1.7.1 → 1.8.13 增 1010 行、删 260 行，又多了几个同类子类），
   每次同步都要重做，不是机械解冲突。
-- 建议：先不带；若要，更好的路是给官方提 PR（需用户同意）。
+- 建议：先不带。不给官方提 PR（用户 12-19 定）。
 
 ## 测试
 
@@ -89,6 +89,14 @@ eidolon/build_wheel.sh     # 输出 eidolon/dist/livekit_agents-<版本>+eidolon
 Channel 怎么用这个 wheel 见 eidolon 主仓分析文档第 7 步。
 
 ## 同步官方新版本
+
+检出来自 eidolon-manifest 的 `repo sync`（`vendor/livekit-agents`）时，只有 `github` 一个远端，先补上官方远端，并禁止往官方推：
+
+```bash
+git remote add upstream https://github.com/livekit/agents.git
+git remote set-url --push upstream DISABLED-do-not-push-to-upstream
+git fetch upstream --tags
+```
 
 以升到 `X.Y.Z` 为例：
 
@@ -117,4 +125,4 @@ Channel 怎么用这个 wheel 见 eidolon 主仓分析文档第 7 步。
 - 官方 `main` 仍在 `import livekit.agents` 时载入 openai SDK、PyAV、OTel SDK。
 - `jason/lazy-heavy-imports`（`210a379a8`，"perf(agents): start workers without the openai SDK or PyAV"）未合入。合入后补丁 1、2 可丢弃。
 - `LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE`：1.8.6 起官方自带（`1e7484416`、`f741fe286`、`11cd0a0b5`）。
-- 我们没有给官方提过 PR。
+- 不给官方提 PR（用户 12-19 定）。官方合入同类改动后，对应补丁按上面的规矩丢弃。
