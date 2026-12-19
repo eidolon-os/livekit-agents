@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import av
 import numpy as np
 
 from livekit import rtc
@@ -20,6 +19,8 @@ from ...log import logger
 from .. import io
 
 if TYPE_CHECKING:
+    import av  # eidolon: lazy import
+
     from ..agent_session import AgentSession
 
 # Both channels sit on one absolute timeline: the user's audio where it arrived, the agent's
@@ -239,6 +240,9 @@ class RecorderIO:
             self._q.put_nowait(_Flush(until=settled))
 
     def _encode_thread(self) -> None:
+        # eidolon: lazy import -- only a session that records needs PyAV.
+        import av
+
         assert self._output_path is not None and self._t0 is not None
         self._output_path.parent.mkdir(parents=True, exist_ok=True)
 
