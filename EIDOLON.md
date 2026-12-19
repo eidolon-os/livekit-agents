@@ -36,7 +36,9 @@ Channel 用不到的重库**（openai SDK、PyAV，以及 Linux forkserver 里 L
 - `<N>` = `git rev-list --count livekit-agents@<官方版本>..HEAD`，分支上每多一个提交就 +1；
 - 本地版本段（`+…`）不影响区间比较：`1.7.1+eidolon.N` 同时满足 Channel 的 `>=1.7.1,<1.8` 和
   `livekit-plugins-openai 1.7.1` 的 `livekit-agents>=1.7.1`，插件不用跟着换；
-- wheel 旁边生成同名 `.json`，记 sha256、对应 commit 和官方 tag。
+- wheel 旁边生成同名 `.json`，记 sha256、对应 commit 和官方 tag；
+- 只改 `EIDOLON.md`、`eidolon/` 的提交也会让 N 加一。`livekit-agents/` 没变就不必重出 wheel，
+  Channel 里的 `.json` 记着它用的 wheel 实际出自哪个提交。
 
 ## 补丁清单（`eidolon/1.7.1`）
 
@@ -47,13 +49,13 @@ Channel 用不到的重库**（openai SDK、PyAV，以及 Linux forkserver 里 L
 |---|---|---|---|---|---|
 | 1 | `11837f523` | `inference/__init__` 的 `LLM`/`LLMModels`/`LLMStream` 走模块 `__getattr__`；`voice/amd/detector` 只在建 `inference.LLM` 的分支里导入它 | **实测** 103–105 → 77.5–79 MB，模块 2242 → 1317，导入 0.66–0.75 → 0.46–0.50 s。openai SDK 不再载入 | `from livekit.agents.inference import LLM` 和 `inference.LLM` 照常可用、取到同一个对象（`eidolon/tests` 守着）；只有真建 `inference.LLM` 的会话才付这笔 | 官方分支 `jason/lazy-heavy-imports`（2026-11-04，未合入）做了同样的事；1.8.13+ 的 `ipc/_preload` 会逐名预载延迟导出（`eead8f554`） |
 | 2 | `7e86e36a2` | `utils/codecs/decoder` 的 `av` 挪进 `_decode_loop`，`voice/recorder_io` 的挪进 `_encode_thread`；类型标注走 `TYPE_CHECKING` | **实测** 77.5–79 → 71.6–74 MB，模块 1317 → 1261，导入 → 0.34–0.36 s。PyAV 不再载入 | 只有解码非 PCM 音频流、开会话录音时才用 PyAV，那时在后台线程/任务里第一次导入；Channel 默认 TTS 是 PCM，音乐走 ffmpeg 可执行文件。注意 Linux forkserver 仍由 `worker.py` 显式预载 `av`，本补丁管不到那里 | 同上分支一并做了；1.9.6 里这两处还是顶层导入 |
-| 3 | `330cc3756` | `inference/_warmup.py` 认 `LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE`：设成 `0/false/no/off` 就不在 forkserver 里预载 LiveKit 自带的 VAD 和 EOT | **实测**（Mac 上导入 `_warmup`）不设 +121.6 MB，设 `0` +0.0 MB（`init_eot` 占 119.7 MB）。只影响 Linux forkserver（Pi5 等）；Pi5 上的实际省量是**推算**，待只读 smaps 核对 | 不设开关时行为与官方完全相同；Channel 只在 `turn_policy.eot.provider != livekit_mini` 时设 `0`（它的 VAD、EOT 是自己的） | **官方 1.8.6+ 自带同名开关**（`ipc/_preload.py`），且删了 `_warmup.py`。升到 1.8.6 以上时**丢弃本补丁**，Channel 不用改 |
+| 3 | `330cc3756` | `inference/_warmup.py` 认 `LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE`：设成 `0/false/no/off` 就不在 forkserver 里预载 LiveKit 自带的 VAD 和 EOT | **实测**（Mac 上导入 `_warmup`）不设 +121.6 MB，设 `0` +0.0 MB（`init_eot` 占 119.7 MB）。只影响 Linux forkserver（Pi5 等）。Pi5 **实测**（channel `1cde9f4` 上机，`pi5-main-20261219-7`，三个补丁合起来）：forkserver Pss 181.8 → 70.7 MB，两个热备各 282.8 → 204.9 MB，Channel 合计 −298 MB | 不设开关时行为与官方完全相同；Channel 只在 `turn_policy.eot.provider != livekit_mini` 时设 `0`（它的 VAD、EOT 是自己的） | **官方 1.8.6+ 自带同名开关**（`ipc/_preload.py`），且删了 `_warmup.py`。升到 1.8.6 以上时**丢弃本补丁**，Channel 不用改 |
 
 三个补丁加起来，Channel 入口 `eidolon.livekit.agent.server` 的导入（配合 Channel 端「openai 插件按配置注册」）：
 **实测** 121 → 约 97.5 MB，模块 2488 → 1646；主进程（导入 + 注册插件，不用 direct LLM 时）130.7–138.7 → 约 105 MB。
 数字波动较大，以分析文档里的实施记录为准。
 
-## 原型：遥测 SDK 延迟导入（`proto/1.7.1-otel-lazy`，未定）
+## 原型：遥测 SDK 延迟导入（`proto/1.7.1-otel-lazy`，不采用）
 
 提交 `7c8854df0`。`telemetry/traces.py` 顶层导入 requests、OTel SDK、三个 OTLP/HTTP 导出器（约 300 个模块），
 只有接 LiveKit Cloud 观测（`_setup_cloud_tracer`）时才用。原型把四个继承 SDK/requests 的类原样挪进新文件
@@ -62,7 +64,7 @@ Channel 用不到的重库**（openai SDK、PyAV，以及 Linux forkserver 里 L
 - **实测**：71.6–74 → 67.0–67.4 MB，模块 1261 → 957，导入 → 0.29 s；LiveKit 单元测试前后同为 2006 passed，失败名单逐条相同。
 - **代价**：`traces.py` 是官方改得最勤的文件（1.7.1 → 1.8.13 增 1010 行、删 260 行，又多了几个同类子类），
   每次同步都要重做，不是机械解冲突。
-- 建议：先不带。不给官方提 PR（用户 12-19 定）。
+- 不采用（用户 12-19 定：不需要），也不给官方提 PR。分支留着备查。
 
 ## 测试
 
@@ -86,7 +88,8 @@ eidolon/build_wheel.sh     # 输出 eidolon/dist/livekit_agents-<版本>+eidolon
 ```
 
 只从已提交的树构建（`livekit-agents/` 有未提交改动会拒绝）。产物文件清单与 PyPI 同版本 wheel 逐个相同（1.7.1 已核对）。
-Channel 怎么用这个 wheel 见 eidolon 主仓分析文档第 7 步。
+Channel 的用法：wheel 放在 `eidolon_channel/third_party/livekit-agents/`，由 `[tool.uv.sources]` 的 path 源接入
+（channel `1cde9f4` 起，`1.7.1+eidolon.6`），换版本的步骤见那里的 README。上机实测见 eidolon 主仓分析文档第 7 步。
 
 ## 同步官方新版本
 
