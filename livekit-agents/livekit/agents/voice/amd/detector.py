@@ -9,7 +9,7 @@ from opentelemetry import trace
 
 from livekit import rtc
 
-from ...inference import LLM as _InferenceLLM, STT as _InferenceSTT, LLMModels
+from ...inference import STT as _InferenceSTT  # eidolon: lazy import
 from ...job import get_job_context
 from ...llm import LLM as _LLM
 from ...log import logger
@@ -36,6 +36,7 @@ from .classifier import (
 )
 
 if TYPE_CHECKING:
+    from ...inference import LLM as _InferenceLLM, LLMModels  # eidolon: lazy import
     from ...llm import LLM
     from ...stt import STT
     from ..agent_session import AgentSession
@@ -583,6 +584,8 @@ class AMD(EventEmitter[Literal["amd_prediction"]]):
     ) -> _AMDClassifier | None:
         _llm: _InferenceLLM | _LLM | None = None
         if isinstance(self._llm_config, str):
+            from ...inference import LLM as _InferenceLLM  # eidolon: lazy import
+
             _llm = _InferenceLLM(self._llm_config)
         elif isinstance(self._llm_config, _LLM):
             _llm = self._llm_config

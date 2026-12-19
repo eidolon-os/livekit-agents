@@ -7,13 +7,13 @@ from .interruption import (
     InterruptionDetectionError,
     OverlappingSpeechEvent,
 )
-from .llm import LLM, LLMModels, LLMStream
 from .stt import STT, STTModels
 from .tts import TTS, TTSModels
 from .vad import VAD, VADModels
 
 if TYPE_CHECKING:
     from .avatar import AvatarSession, LemonSliceOptions
+    from .llm import LLM, LLMModels, LLMStream  # eidolon: lazy import
 
 
 # AvatarSession subclasses voice.avatar.AvatarSession. Because this package is
@@ -22,6 +22,12 @@ if TYPE_CHECKING:
 # it lazily on first attribute access, by which point voice is fully
 # initialized. See PEP 562.
 def __getattr__(name: str) -> Any:
+    # eidolon: lazy import -- .llm pulls in the openai SDK; only a session that
+    # builds an inference.LLM needs it.
+    if name in ("LLM", "LLMModels", "LLMStream"):
+        from . import llm
+
+        return getattr(llm, name)
     if name in ("AvatarSession", "LemonSliceOptions"):
         from . import avatar
 
